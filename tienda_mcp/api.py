@@ -23,7 +23,11 @@ def create_client(
 
 
 async def api_request(
-    client: httpx2.AsyncClient, method: str, path: str, json: Any = None
+    client: httpx2.AsyncClient,
+    method: str,
+    path: str,
+    json: Any = None,
+    not_found: str | None = None,
 ) -> Any:
     """Llama a la API y convierte cada fallo en un mensaje que diga qué hacer."""
     try:
@@ -45,6 +49,8 @@ async def api_request(
             "La API rechazó la clave. TIENDA_API_KEY debe ser igual que "
             "API_KEY en la API. No reintentes hasta corregirlo."
         )
+    if response.status_code == 404 and not_found:
+        raise ToolError(not_found)
     if not response.is_success:
         raise ToolError(_error_detail(response))
     if response.status_code == 204:
