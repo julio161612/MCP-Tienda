@@ -7,7 +7,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from tienda_mcp.config import Settings
 
-TIMEOUT_SECONDS = 30  # Neon tarda en despertar si lleva rato sin usarse
+TIMEOUT_SECONDS = 90  # la API publicada y Neon tardan en despertar si están dormidas
 
 
 def create_client(

@@ -9,6 +9,7 @@ from mcp.server.mcpserver import Context, Elicit
 from mcp.server.mcpserver.exceptions import ToolError
 
 from tienda_mcp.api import api_request
+from tienda_mcp.auth import exigir_propietario
 from tienda_mcp.context import AppContext
 from tienda_mcp.models import Confirmacion, LineaNueva
 
@@ -17,6 +18,7 @@ async def confirmar_pedido(
     customer_id: int, items: list[LineaNueva], ctx: Context[AppContext]
 ) -> Elicit[Confirmacion]:
     """Comprueba que el pedido es posible y pregunta a la persona si lo crea."""
+    exigir_propietario(ctx.request_context.lifespan_context.remoto)
     if len({item.product_id for item in items}) != len(items):
         raise ToolError(
             "Hay un producto repetido. Junta sus unidades en una sola línea."
@@ -58,6 +60,7 @@ async def confirmar_anulacion(
     order_id: int, ctx: Context[AppContext]
 ) -> Elicit[Confirmacion]:
     """Enseña el pedido y pregunta a la persona si lo anula."""
+    exigir_propietario(ctx.request_context.lifespan_context.remoto)
     client = ctx.request_context.lifespan_context.client
     order = await api_request(
         client,

@@ -8,6 +8,7 @@ from mcp import Client
 from mcp.types import ElicitResult
 
 from tienda_mcp import server
+from tienda_mcp.config import RemoteSettings
 
 CUSTOMERS = [
     {"id": 1, "name": "Laura Gómez", "email": "laura@example.com"},
@@ -66,6 +67,8 @@ def shop(monkeypatch):
     fake = FakeShop()
     monkeypatch.setenv("TIENDA_API_KEY", "clave-de-prueba")
     monkeypatch.setenv("TIENDA_API_URL", "http://api.prueba")
+    # Modo local, aunque el .env tenga datos de la versión remota.
+    monkeypatch.setattr(server, "REMOTO", RemoteSettings(_env_file=None, public_url=None))
     real_create_client = server.create_client
     monkeypatch.setattr(
         server,

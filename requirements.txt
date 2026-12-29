@@ -1,4 +1,5 @@
 mcp==2.4.1        # SDK oficial de MCP
 httpx2==2.18.3     # para llamar a la API de la tienda
 pydantic-settings==2.16.4  # configuración desde variables de entorno o .env
+pyjwt[crypto]==2.15.1 # comprueba los tokens de la versión remota
 pytest==9.2.0      # pruebas

@@ -15,9 +15,12 @@ from mcp.server.mcpserver import (
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 from pydantic import Field, StringConstraints
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
 
 from tienda_mcp.api import api_request, create_client
-from tienda_mcp.config import load_settings
+from tienda_mcp.auth import configurar_remoto, exigir_propietario
+from tienda_mcp.config import RemoteSettings, load_settings
 from tienda_mcp.confirmations import confirmar_anulacion, confirmar_pedido
 from tienda_mcp.context import AppContext
 from tienda_mcp.models import (
@@ -40,12 +43,16 @@ MAX_CLIENTES = 10
 # Pista para el cliente MCP: estas tools no modifican nada.
 SOLO_LECTURA = ToolAnnotations(read_only_hint=True)
 
+# Se lee al importar: el inicio de sesión se decide al crear el servidor.
+REMOTO = RemoteSettings()
+CONFIG_REMOTA = configurar_remoto(REMOTO)
+
 
 @asynccontextmanager
 async def lifespan(server: MCPServer) -> AsyncIterator[AppContext]:
     """Abre el cliente HTTP al arrancar y lo cierra al apagar."""
     async with create_client(load_settings()) as client:
-        yield AppContext(client=client)
+        yield AppContext(client=client, remoto=REMOTO)
 
 
 class TiendaServer(MCPServer):
@@ -77,7 +84,17 @@ class TiendaServer(MCPServer):
         return await super().call_tool(name, arguments, context)
 
 
-mcp = TiendaServer("tienda", lifespan=lifespan)
+mcp = TiendaServer(
+    "tienda",
+    lifespan=lifespan,
+    **(CONFIG_REMOTA.servidor if CONFIG_REMOTA else {}),
+)
+
+
+@mcp.custom_route("/salud", methods=["GET"])
+async def salud(request: Request) -> PlainTextResponse:
+    """Responde "ok" sin pedir sesión, para que el alojamiento vigile el servicio."""
+    return PlainTextResponse("ok")
 
 
 @mcp.tool(annotations=SOLO_LECTURA)
@@ -261,6 +278,7 @@ async def crear_pedido(
             hecho=False,
             mensaje="No se ha creado el pedido: la persona no lo confirmó.",
         )
+    exigir_propietario(ctx.request_context.lifespan_context.remoto)
     client = ctx.request_context.lifespan_context.client
     order = await api_request(
         client,
@@ -297,6 +315,7 @@ async def anular_pedido(
         return ResultadoAccion(
             hecho=False, mensaje=f"No se ha anulado el pedido {order_id}."
         )
+    exigir_propietario(ctx.request_context.lifespan_context.remoto)
     client = ctx.request_context.lifespan_context.client
     await api_request(
         client,
@@ -308,4 +327,7 @@ async def anular_pedido(
 
 
 if __name__ == "__main__":
-    mcp.run()  # sin argumentos usa stdio
+    if CONFIG_REMOTA:
+        mcp.run("streamable-http", **CONFIG_REMOTA.transporte)
+    else:
+        mcp.run()  # sin argumentos usa stdio
