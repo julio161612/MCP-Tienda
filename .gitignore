@@ -9,3 +9,6 @@ __pycache__/
 # Material personal de estudio
 *.pdf
 CLAUDE.md
+
+# Configuración local de Claude Code (rutas de este ordenador)
+.mcp.json

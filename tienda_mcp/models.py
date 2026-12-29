@@ -1,9 +1,18 @@
 """Forma de los datos que entran y salen de las tools."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+
+def asumir_utc(fecha: datetime) -> datetime:
+    """Añade la zona UTC a una fecha sin zona: la API las envía así."""
+    return fecha if fecha.tzinfo else fecha.replace(tzinfo=timezone.utc)
+
+
+FechaUTC = Annotated[datetime, AfterValidator(asumir_utc)]
 
 
 class LineaNueva(BaseModel):
@@ -34,7 +43,7 @@ class LineaPedido(BaseModel):
 
 class DetallePedido(BaseModel):
     numero: int
-    fecha: datetime
+    fecha: FechaUTC
     cliente: str
     lineas: list[LineaPedido]
     total: Decimal
@@ -42,7 +51,7 @@ class DetallePedido(BaseModel):
 
 class ResumenPedido(BaseModel):
     numero: int
-    fecha: datetime
+    fecha: FechaUTC
     total: Decimal
 
 
