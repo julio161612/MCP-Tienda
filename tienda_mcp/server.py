@@ -2,25 +2,34 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 import httpx2
 from mcp.server import MCPServer
-from mcp.server.mcpserver import Context
+from mcp.server.mcpserver import (
+    AcceptedElicitation,
+    Context,
+    ElicitationResult,
+    Resolve,
+)
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 from pydantic import Field, StringConstraints
 
 from tienda_mcp.api import api_request, create_client
 from tienda_mcp.config import load_settings
+from tienda_mcp.confirmations import confirmar_anulacion, confirmar_pedido
+from tienda_mcp.context import AppContext
 from tienda_mcp.models import (
     BusquedaClientes,
     BusquedaProductos,
     Cliente,
+    Confirmacion,
     DetallePedido,
+    LineaNueva,
     LineaPedido,
     Producto,
+    ResultadoAccion,
     ResumenPedido,
 )
 from tienda_mcp.text import normalizar
@@ -30,13 +39,6 @@ MAX_CLIENTES = 10
 
 # Pista para el cliente MCP: estas tools no modifican nada.
 SOLO_LECTURA = ToolAnnotations(read_only_hint=True)
-
-
-@dataclass
-class AppContext:
-    """Recursos que comparten todas las tools."""
-
-    client: httpx2.AsyncClient
 
 
 @asynccontextmanager
@@ -226,6 +228,83 @@ async def buscar_productos(
             "vacío y usa disponibilidad 'todos'."
         ),
     )
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+async def crear_pedido(
+    customer_id: Annotated[
+        int,
+        Field(ge=1, description="Número del cliente"),
+        con_mensaje(
+            "El número de cliente es un entero mayor que 0. Usa buscar_cliente."
+        ),
+    ],
+    items: Annotated[
+        list[LineaNueva],
+        Field(min_length=1, max_length=20, description="Líneas del pedido"),
+        con_mensaje(
+            "items es una lista de 1 a 20 líneas, cada una solo con product_id "
+            "(entero mayor que 0) y quantity (de 1 a 1000). "
+            "Usa buscar_productos para ver los números."
+        ),
+    ],
+    confirmacion: Annotated[
+        ElicitationResult[Confirmacion], Resolve(confirmar_pedido)
+    ],
+    ctx: Context[AppContext],
+) -> ResultadoAccion:
+    """Crea un pedido. El servidor pide confirmación a la persona antes de guardarlo."""
+    if not (
+        isinstance(confirmacion, AcceptedElicitation) and confirmacion.data.confirmar
+    ):
+        return ResultadoAccion(
+            hecho=False,
+            mensaje="No se ha creado el pedido: la persona no lo confirmó.",
+        )
+    client = ctx.request_context.lifespan_context.client
+    order = await api_request(
+        client,
+        "POST",
+        "/orders",
+        json={
+            "customer_id": customer_id,
+            "items": [item.model_dump() for item in items],
+        },
+    )
+    return ResultadoAccion(
+        hecho=True, mensaje=f"Pedido {order['id']} creado. Total: {order['total']}"
+    )
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+async def anular_pedido(
+    order_id: Annotated[
+        int,
+        Field(ge=1, description="Número del pedido"),
+        con_mensaje(
+            "El número de pedido es un entero mayor que 0. Usa buscar_cliente."
+        ),
+    ],
+    confirmacion: Annotated[
+        ElicitationResult[Confirmacion], Resolve(confirmar_anulacion)
+    ],
+    ctx: Context[AppContext],
+) -> ResultadoAccion:
+    """Anula un pedido: lo borra y devuelve el stock. Pide confirmación a la persona."""
+    if not (
+        isinstance(confirmacion, AcceptedElicitation) and confirmacion.data.confirmar
+    ):
+        return ResultadoAccion(
+            hecho=False, mensaje=f"No se ha anulado el pedido {order_id}."
+        )
+    client = ctx.request_context.lifespan_context.client
+    await api_request(
+        client,
+        "DELETE",
+        f"/orders/{order_id}",
+        not_found=f"El pedido {order_id} ya no existe; no se ha cambiado nada.",
+    )
+    return ResultadoAccion(hecho=True, mensaje=f"Pedido {order_id} anulado.")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,29 @@
-"""Forma de los datos que devuelven las tools."""
+"""Forma de los datos que entran y salen de las tools."""
 
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class LineaNueva(BaseModel):
+    """Una línea de un pedido que se quiere crear."""
+
+    model_config = ConfigDict(extra="forbid")  # un campo mal escrito no se ignora
+
+    product_id: int = Field(ge=1, description="Número del producto")
+    quantity: int = Field(ge=1, le=1000, description="Unidades")
+
+
+class Confirmacion(BaseModel):
+    """Respuesta de la persona a una confirmación."""
+
+    confirmar: bool = Field(description="¿Confirmas la operación?")
+
+
+class ResultadoAccion(BaseModel):
+    hecho: bool  # False: no se ha cambiado nada
+    mensaje: str
 
 
 class LineaPedido(BaseModel):
