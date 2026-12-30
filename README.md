@@ -23,7 +23,7 @@ límites que fija el servidor.
 
 ```mermaid
 flowchart LR
-    U[Persona] --> C[Cliente MCP<br>Claude Code]
+    U[Persona] --> C[Cliente MCP<br>claude.ai o Claude Code]
     C -->|1. inicia sesión| W[WorkOS AuthKit]
     C -->|2. pregunta con token| S[Servidor MCP<br>Render]
     S -.->|3. verifica la firma| W
@@ -62,7 +62,7 @@ API la tiene el servidor, nunca el cliente.
 | Síntoma | Causa | Arreglo |
 |---|---|---|
 | Un parámetro mal escrito (`disponible` en vez de `disponibilidad`) devolvía todos los productos | El SDK descarta en silencio lo que no conoce | El servidor rechaza parámetros desconocidos e indica los válidos |
-| Claude Desktop consultaba, pero no creaba pedidos | En mi prueba no admitía *elicitation* | Para las acciones uso Claude Code. No se llegó a escribir nada |
+| Claude Desktop consultaba, pero no creaba pedidos | En mi prueba no admitía *elicitation* | Para las acciones uso Claude Code o claude.ai. No se llegó a escribir nada |
 | Claude Code rechazaba las respuestas con fechas, aunque los tests pasaban | Las fechas no llevaban zona horaria | Se añade UTC y hay un test que lo comprueba |
 | Tras iniciar sesión, el servidor respondía 401 (`InvalidAudienceError` en los logs) | El proveedor no tenía registrada la dirección del servidor, y el token salía con otro destinatario | Registrar la URL como *Resource Indicator* en WorkOS |
 
@@ -79,9 +79,21 @@ API la tiene el servidor, nunca el cliente.
 
 El avance se puede seguir en el historial de commits.
 
-## Conectarse al servidor remoto
+## Pruébalo
 
-Con Claude Code, crea un archivo `.mcp.json` en una carpeta:
+### En la web de Claude (sin instalar nada)
+
+1. En [claude.ai](https://claude.ai), ve a **Ajustes > Conectores** y añade un conector
+   personalizado.
+2. Pega `https://mcp-tienda-cafe-origen.onrender.com/mcp`.
+3. Pulsa **Conectar** y regístrate en la pantalla que se abre.
+4. En un chat nuevo, pregunta `¿Qué ha pedido Laura?` y después `Anula el pedido 4`.
+
+Entrarás como invitado: verás los pedidos, y la anulación se rechazará.
+
+### Con Claude Code
+
+Crea un archivo `.mcp.json` en una carpeta:
 
 ```json
 {
